@@ -1,0 +1,136 @@
+# docker-compose.yml — Compose V2
+services:
+  db:
+    image: postgres:16
+    restart: always
+    environment:
+      POSTGRES_DB: enstitum
+      POSTGRES_USER: enstitum
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-enstitum123}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U enstitum"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: always
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  web:
+    build: .
+    command: >
+      sh -c "python manage.py migrate &&
+             gunicorn college_management_system.wsgi:application --bind 0.0.0.0:8000"
+    ports:
+      - "8000:8000"
+    volumes:
+      - static_volume:/app/static
+      - media_volume:/app/media
+      - logs_volume:/app/logs
+    environment:
+      - DJANGO_SETTINGS_MODULE=college_management_system.settings
+      - ENVIRONMENT=production
+      - SECRET_KEY=${SECRET_KEY}
+      - ALLOWED_HOSTS=${ALLOWED_HOSTS:-localhost,127.0.0.1,0.0.0.0}
+      - DATABASE_URL=postgres://enstitum:${DB_PASSWORD:-enstitum123}@db:5432/enstitum
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/2
+      - SECURE_SSL_REDIRECT=false
+      - SESSION_COOKIE_SECURE=false
+      - CSRF_COOKIE_SECURE=false
+    restart: always
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  celery_worker:
+    build: .
+    command: celery -A college_management_system worker -l info
+    volumes:
+      - static_volume:/app/static
+      - media_volume:/app/media
+    environment:
+      - DJANGO_SETTINGS_MODULE=college_management_system.settings
+      - ENVIRONMENT=production
+      - SECRET_KEY=${SECRET_KEY}
+      - ALLOWED_HOSTS=${ALLOWED_HOSTS:-localhost,127.0.0.1,0.0.0.0}
+      - DATABASE_URL=postgres://enstitum:${DB_PASSWORD:-enstitum123}@db:5432/enstitum
+      - REDIS_URL=redis://redis:6379/2
+      - CELERY_BROKER_URL=redis://redis:6379/2
+    restart: always
+    depends_on:
+      - db
+      - redis
+
+  celery_beat:
+    build: .
+    command: celery -A college_management_system beat -l info
+    volumes:
+      - static_volume:/app/static
+    environment:
+      - DJANGO_SETTINGS_MODULE=college_management_system.settings
+      - ENVIRONMENT=production
+      - SECRET_KEY=${SECRET_KEY}
+      - ALLOWED_HOSTS=${ALLOWED_HOSTS:-localhost,127.0.0.1,0.0.0.0}
+      - DATABASE_URL=postgres://enstitum:${DB_PASSWORD:-enstitum123}@db:5432/enstitum
+      - REDIS_URL=redis://redis:6379/2
+      - CELERY_BROKER_URL=redis://redis:6379/2
+    restart: always
+    depends_on:
+      - db
+      - redis
+
+volumes:
+  postgres_data:
+  redis_data:
+  static_volume:
+  media_volume:
+  logs_volume:
+
+
+
+
+
+
+# version: '3'
+# services:
+#   db:
+#     image: mysql:8
+#     # ports:
+#     #   - "3305:3306"
+#     environment:
+#       - MYSQL_DATABASE=enstitium
+#       # - MYSQL_USER=Bikalpa
+#       # - MYSQL_PASSWORD=Bikalpa123
+#       - MYSQL_ROOT_PASSWORD=Bikalpa123
+
+#     # volumes:
+#     #   - ./db:/var/lib/mysql
+#   web:
+#     build: .
+#     command: python manage.py runserver 0.0.0.0:8000
+#     ports:
+#       - "8000:8000"
+#     # volumes:
+#     #   - .:/app
+#     environment:
+#       - MYSQL_DATABASE_HOST=db
+#     restart: always
+#     depends_on:
+#       - db

@@ -1,0 +1,196 @@
+{% extends 'main_app/base.html' %}
+{% load static %}
+{% block page_title %}{{page_title}}{% endblock page_title %}
+{% block content %}
+<section class="content">
+    <div class="container-fluid">
+        <!-- Modern Stat Cards -->
+        <div class="row">
+            <div class="col-lg-3 col-6">
+                <div class="small-box glass-card text-white animate-fade-in" style="background: var(--primary-gradient);">
+                    <div class="inner">
+                        <h3>{{total_students}}</h3>
+                        <p class="font-weight-bold">Total Students</p>
+                    </div>
+                    <div class="icon">
+                      <i class="fas fa-user-graduate"></i>
+                    </div>
+                    <a href="{% url 'manage_student' %}" class="small-box-footer bg-transparent">View Students <i class="fas fa-arrow-right ml-1"></i></a>
+                </div>
+            </div>
+            <div class="col-lg-3 col-6">
+                <div class="small-box glass-card text-white animate-fade-in" style="background: var(--secondary-gradient); animation-delay: 0.1s;">
+                    <div class="inner">
+                        <h3>{{total_staff}}</h3>
+                        <p class="font-weight-bold">Total Staff</p>
+                    </div>
+                    <div class="icon">
+                      <i class="fas fa-users"></i>
+                    </div>
+                    <a href="{% url 'manage_staff' %}" class="small-box-footer bg-transparent">View Staff <i class="fas fa-arrow-right ml-1"></i></a>
+                </div>
+            </div>
+            <div class="col-lg-3 col-6">
+                <div class="small-box glass-card text-white animate-fade-in" style="background: var(--accent-gradient); animation-delay: 0.2s;">
+                    <div class="inner">
+                        <h3 class="text-dark">{{total_course}}</h3>
+                        <p class="text-dark font-weight-bold">Total Courses</p>
+                    </div>
+                    <div class="icon">
+                      <i class="fas fa-th-list text-dark"></i>
+                    </div>
+                    <a href="{% url 'manage_course' %}" class="small-box-footer bg-transparent text-dark">View Courses <i class="fas fa-arrow-right ml-1"></i></a>
+                </div>
+            </div>
+            <div class="col-lg-3 col-6">
+                <div class="small-box glass-card text-white animate-fade-in" style="background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%); animation-delay: 0.3s;">
+                    <div class="inner">
+                        <h3 class="text-dark">{{total_subject}}</h3>
+                        <p class="text-dark font-weight-bold">Total Subjects</p>
+                    </div>
+                    <div class="icon">
+                      <i class="fas fa-book text-dark"></i>
+                    </div>
+                    <a href="{% url 'manage_subject' %}" class="small-box-footer bg-transparent text-dark">View Subjects <i class="fas fa-arrow-right ml-1"></i></a>
+                </div>
+            </div>
+        </div>
+
+        <div class="row mt-4">
+            <div class="col-lg-8">
+                <!-- Main Chart -->
+                <div class="card glass-card animate-fade-in" style="animation-delay: 0.4s;">
+                  <div class="card-header border-0 bg-transparent">
+                    <h3 class="card-title font-weight-bold">Students Distribution per Subject</h3>
+                  </div>
+                  <div class="card-body">
+                    <div class="chart">
+                      <canvas id="barChart3" style="min-height: 300px; height: 300px; max-height: 300px; max-width: 100%;"></canvas>
+                    </div>
+                  </div>
+                </div>
+            </div>
+            <div class="col-lg-4">
+                <!-- Pie Chart -->
+                <div class="card glass-card animate-fade-in" style="animation-delay: 0.5s;">
+                  <div class="card-header border-0 bg-transparent">
+                    <h3 class="card-title font-weight-bold">Staff vs Students</h3>
+                  </div>
+                  <div class="card-body">
+                    <canvas id="pieChart" style="min-height: 300px; height: 300px; max-height: 300px; max-width: 100%;"></canvas>
+                  </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row mt-4">
+          <div class="col-lg-6">
+            <div class="card glass-card animate-fade-in" style="animation-delay: 0.6s;">
+              <div class="card-header border-0 bg-transparent">
+                <h3 class="card-title font-weight-bold">Course Distribution</h3>
+              </div>
+              <div class="card-body">
+                <canvas id="pieChart2" style="min-height: 250px; height: 250px; max-height: 250px; max-width: 100%;"></canvas>
+              </div>
+            </div>
+          </div>
+          <div class="col-lg-6">
+            <div class="card glass-card animate-fade-in" style="animation-delay: 0.7s;">
+              <div class="card-header border-0 bg-transparent">
+                <h3 class="card-title font-weight-bold">Subject Distribution</h3>
+              </div>
+              <div class="card-body">
+                <canvas id="pieChart3" style="min-height: 250px; height: 250px; max-height: 250px; max-width: 100%;"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+    </div>
+</section>
+{% endblock content %}
+
+{% block custom_js %}
+<script>
+    $(document).ready(function(){
+        // Chart Config
+        const colors = ['#667eea', '#764ba2', '#2af598', '#009efd', '#ff9a9e', '#fecfef', '#1e293b', '#64748b'];
+
+        // Pie Chart: Staff vs Students
+        var pieChartCanvas = $('#pieChart').get(0).getContext('2d')
+        new Chart(pieChartCanvas, {
+          type: 'doughnut',
+          data: {
+            labels: ['Students', 'Staff'],
+            datasets: [{
+                data:[{{total_students}}, {{total_staff}}],
+                backgroundColor : [colors[0], colors[2]],
+                borderWidth: 0
+            }]
+          },
+          options: {
+            maintainAspectRatio : false,
+            responsive : true,
+            cutoutPercentage: 70
+          }
+        });
+
+        // Bar Chart: Students in Each Subject
+        var barChartCanvas = $('#barChart3').get(0).getContext('2d')
+        new Chart(barChartCanvas, {
+            type: 'bar',
+            data: {
+                labels: {{ subject_list|safe }},
+                datasets: [{
+                    label: 'Students',
+                    data: {{ student_count_list_in_subject }},
+                    backgroundColor: colors[1]
+                }]
+            },
+            options: {
+                maintainAspectRatio: false,
+                responsive: true,
+                scales: {
+                    yAxes: [{ ticks: { beginAtZero: true } }]
+                }
+            }
+        });
+
+        // Pie Chart: Course Distribution
+        var pieChartCanvas2 = $('#pieChart2').get(0).getContext('2d')
+        new Chart(pieChartCanvas2, {
+          type: 'pie',
+          data: {
+            labels: {{ course_name_list|safe }},
+            datasets: [{
+                data: {{ student_count_list_in_course }},
+                backgroundColor : colors,
+                borderWidth: 2,
+                borderColor: '#ffffff'
+            }]
+          },
+          options: {
+            maintainAspectRatio : false,
+            responsive : true
+          }
+        });
+
+        // Pie Chart: Subject Distribution (Again, or another metric)
+        var pieChartCanvas3 = $('#pieChart3').get(0).getContext('2d')
+        new Chart(pieChartCanvas3, {
+          type: 'polarArea',
+          data: {
+            labels: {{ subject_list|safe }},
+            datasets: [{
+                data: {{ student_count_list_in_subject }},
+                backgroundColor : colors,
+                borderWidth: 0
+            }]
+          },
+          options: {
+            maintainAspectRatio : false,
+            responsive : true
+          }
+        });
+    })
+</script>
+{% endblock custom_js %}

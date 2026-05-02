@@ -1,0 +1,212 @@
+import json
+import math
+from typing import Any
+from datetime import datetime
+from django.core.files.storage import FileSystemStorage
+from django.shortcuts import render, redirect, get_object_or_404
+from django.contrib import messages
+from django.http import JsonResponse, HttpResponse, HttpResponseRedirect
+from django.urls import reverse
+from django.contrib.auth.decorators import login_required
+from django.views.decorators.csrf import csrf_exempt
+from django.db.models import Count, Q
+from django.views.decorators.cache import cache_page
+
+from main_app.models import (
+    Attendance, AttendanceReport, Course, CustomUser, FeedbackStudent,
+    LeaveReportStudent, NotificationStudent, Student, StudentResult, Subject
+)
+from main_app.forms import (
+    LeaveReportStudentForm, FeedbackStudentForm, StudentEditForm
+)
+
+
+from main_app.services.student_service import StudentService
+
+
+@cache_page(60 * 15)  # Cache for 15 minutes
+def student_home(request: Any) -> HttpResponse:
+    student = get_object_or_404(Student.objects.select_related('admin', 'course', 'session'), admin=request.user)
+    total_subject = Subject.objects.filter(course=student.course).count()
+
+    attendance_stats = AttendanceReport.objects.filter(student=student).aggregate(
+        total=Count('id'),
+        present=Count('id', filter=Q(status=True))
+    )
+    total_attendance = attendance_stats['total']
+    total_present = attendance_stats['present']
+
+    if total_attendance == 0:
+        percent_absent = percent_present = 0
+    else:
+        percent_present = math.floor((total_present / total_attendance) * 100)
+        percent_absent = 100 - percent_present
+
+    # Attendance per subject
+    subjects_with_stats = Subject.objects.filter(course=student.course).annotate(
+        present_count=Count('attendance__attendancereport', filter=Q(attendance__attendancereport__student=student, attendance__attendancereport__status=True)),
+        absent_count=Count('attendance__attendancereport', filter=Q(attendance__attendancereport__student=student, attendance__attendancereport__status=False))
+    ).select_related('course')
+
+    subject_name = [s.name for s in subjects_with_stats]
+    data_present = [s.present_count for s in subjects_with_stats]  # type: ignore
+    data_absent = [s.absent_count for s in subjects_with_stats]  # type: ignore
+
+    context = {
+        'total_attendance': total_attendance,
+        'percent_present': percent_present,
+        'percent_absent': percent_absent,
+        'total_subject': total_subject,
+        'subjects': subjects_with_stats,
+        'data_present': json.dumps(data_present),
+        'data_absent': json.dumps(data_absent),
+        'data_name': json.dumps(subject_name),
+        'page_title': 'Student Homepage'
+    }
+    return render(request, 'student_template/home_content.html', context)
+
+
+@csrf_exempt
+def student_view_attendance(request: Any) -> HttpResponse:
+    student = get_object_or_404(Student, admin=request.user)
+    if request.method != 'POST':
+        course = get_object_or_404(Course, id=student.course.id)
+        context = {
+            'subjects': Subject.objects.filter(course=course),
+            'page_title': 'View Attendance'
+        }
+        return render(request, 'student_template/student_view_attendance.html', context)
+    else:
+        subject_id = request.POST.get('subject')
+        start = request.POST.get('start_date')
+        end = request.POST.get('end_date')
+        try:
+            subject = get_object_or_404(Subject, id=subject_id)
+            if start is None or end is None:
+                return HttpResponse("False")
+            start_date = datetime.strptime(start, "%Y-%m-%d")
+            end_date = datetime.strptime(end, "%Y-%m-%d")
+            attendance = Attendance.objects.filter(
+                date__range=(start_date, end_date), subject=subject)
+            attendance_reports = AttendanceReport.objects.filter(
+                attendance__in=attendance, student=student)
+            json_data = []
+            for report in attendance_reports:
+                data = {
+                    "date":  str(report.attendance.date),
+                    "status": report.status
+                }
+                json_data.append(data)
+            return JsonResponse(json.dumps(json_data), safe=False)
+        except Exception:
+            return HttpResponse("False")
+
+
+def student_apply_leave(request: Any) -> HttpResponse:
+    form = LeaveReportStudentForm(request.POST or None)
+    student = get_object_or_404(Student, admin_id=request.user.id)
+    context = {
+        'form': form,
+        'leave_history': LeaveReportStudent.objects.filter(student=student),
+        'page_title': 'Apply for leave'
+    }
+    if request.method == 'POST':
+        if form.is_valid():
+            try:
+                obj = form.save(commit=False)
+                obj.student = student
+                obj.save()
+                messages.success(
+                    request, "Application for leave has been submitted for review")
+                return redirect(reverse('student_apply_leave'))
+            except Exception:
+                messages.error(request, "Could not submit")
+        else:
+            messages.error(request, "Form has errors!")
+    return render(request, "student_template/student_apply_leave.html", context)
+
+
+def student_feedback(request: Any) -> HttpResponse:
+    form = FeedbackStudentForm(request.POST or None)
+    student = get_object_or_404(Student, admin_id=request.user.id)
+    context = {
+        'form': form,
+        'feedbacks': FeedbackStudent.objects.filter(student=student),
+        'page_title': 'Student Feedback'
+
+    }
+    if request.method == 'POST':
+        if form.is_valid():
+            try:
+                obj = form.save(commit=False)
+                obj.student = student
+                obj.save()
+                messages.success(
+                    request, "Feedback submitted for review")
+                return redirect(reverse('student_feedback'))
+            except Exception:
+                messages.error(request, "Could not Submit!")
+        else:
+            messages.error(request, "Form has errors!")
+    return render(request, "student_template/student_feedback.html", context)
+
+
+def student_view_profile(request: Any) -> HttpResponse:
+    student = get_object_or_404(Student, admin=request.user)
+    form = StudentEditForm(request.POST or None, request.FILES or None,
+                           instance=student)
+    context = {'form': form,
+               'page_title': 'View/Edit Profile'
+               }
+    if request.method == 'POST':
+        try:
+            if form.is_valid():
+                StudentService.update_student_profile(
+                    student=student,
+                    first_name=form.cleaned_data.get('first_name'),
+                    last_name=form.cleaned_data.get('last_name'),
+                    address=form.cleaned_data.get('address'),
+                    gender=form.cleaned_data.get('gender'),
+                    password=form.cleaned_data.get('password') or None,
+                    profile_pic=request.FILES.get('profile_pic') or None
+                )
+                messages.success(request, "Profile Updated!")
+                return redirect(reverse('student_view_profile'))
+            else:
+                messages.error(request, "Invalid Data Provided")
+        except Exception as e:
+            messages.error(request, "Error Occured While Updating Profile " + str(e))
+
+    return render(request, "student_template/student_view_profile.html", context)
+
+
+@csrf_exempt
+def student_fcmtoken(request: Any) -> HttpResponse:
+    token = request.POST.get('token')
+    student_user = get_object_or_404(CustomUser, id=request.user.id)
+    try:
+        student_user.fcm_token = str(token)
+        student_user.save()
+        return HttpResponse("True")
+    except Exception:
+        return HttpResponse("False")
+
+
+def student_view_notification(request: Any) -> HttpResponse:
+    student = get_object_or_404(Student, admin=request.user)
+    notifications = NotificationStudent.objects.filter(student=student)
+    context = {
+        'notifications': notifications,
+        'page_title': "View Notifications"
+    }
+    return render(request, "student_template/student_view_notification.html", context)
+
+
+def student_view_result(request: Any) -> HttpResponse:
+    student = get_object_or_404(Student, admin=request.user)
+    results = StudentResult.objects.filter(student=student)
+    context = {
+        'results': results,
+        'page_title': "View Results"
+    }
+    return render(request, "student_template/student_view_result.html", context)

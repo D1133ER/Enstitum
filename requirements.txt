@@ -1,0 +1,7 @@
+# Production dependencies - see requirements-prod.txt for pinned versions
+-r requirements-prod.txt
+
+# Development dependencies - see requirements-dev.txt
+# Uncomment for development:
+# -r requirements-dev.txt
+

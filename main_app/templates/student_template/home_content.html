@@ -1,0 +1,167 @@
+{% extends 'main_app/base.html' %}
+{% load static %}
+{% block page_title %}{{page_title}}{% endblock page_title %}
+{% block content %}
+<section class="content">
+    <div class="container-fluid">
+        <!-- Modern Stat Cards -->
+        <div class="row">
+            <div class="col-lg-3 col-6">
+                <div class="small-box glass-card text-white animate-fade-in" style="background: var(--primary-gradient);">
+                    <div class="inner">
+                        <h3>{{total_attendance}}</h3>
+                        <p class="font-weight-bold">Total Attendance</p>
+                    </div>
+                    <div class="icon">
+                      <i class="fas fa-calendar-alt"></i>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-3 col-6">
+                <div class="small-box glass-card text-white animate-fade-in" style="background: var(--secondary-gradient); animation-delay: 0.1s;">
+                    <div class="inner">
+                        <h3>{{ percent_present }}<sup style="font-size: 20px">%</sup></h3>
+                        <p class="font-weight-bold">Present Ratio</p>
+                    </div>
+                    <div class="icon">
+                      <i class="fas fa-check-circle"></i>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-3 col-6">
+                <div class="small-box glass-card text-white animate-fade-in" style="background: var(--accent-gradient); animation-delay: 0.2s;">
+                    <div class="inner">
+                        <h3 class="text-dark">{{percent_absent}}<sup style="font-size: 20px">%</sup></h3>
+                        <p class="text-dark font-weight-bold">Absent Ratio</p>
+                    </div>
+                    <div class="icon">
+                      <i class="fas fa-times-circle text-dark"></i>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-3 col-6">
+                <div class="small-box glass-card text-white animate-fade-in" style="background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%); animation-delay: 0.3s;">
+                    <div class="inner">
+                        <h3 class="text-dark">{{total_subject}}</h3>
+                        <p class="text-dark font-weight-bold">Enrolled Subjects</p>
+                    </div>
+                    <div class="icon">
+                      <i class="fas fa-book text-dark"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row mt-4">
+            <div class="col-lg-6">
+                <div class="card glass-card animate-fade-in" style="animation-delay: 0.4s;">
+                  <div class="card-header border-0 bg-transparent">
+                    <h3 class="card-title font-weight-bold">Attendance Overview</h3>
+                  </div>
+                  <div class="card-body">
+                    <canvas id="attendanceData" style="min-height: 250px; height: 250px; max-height: 250px; max-width: 100%;"></canvas>
+                  </div>
+                </div>
+            </div>
+            <div class="col-lg-6">
+                <div class="card glass-card animate-fade-in" style="animation-delay: 0.5s;">
+                  <div class="card-header border-0 bg-transparent">
+                    <h3 class="card-title font-weight-bold">Subject-wise Statistics</h3>
+                  </div>
+                  <div class="card-body">
+                    <canvas id="attendanceStatistics" style="min-height: 250px; height: 250px; max-height: 250px; max-width: 100%;"></canvas>
+                  </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock content %}
+
+{% block custom_js %}
+<script>
+    $(document).ready(function(){
+        const colors = ['#667eea', '#2af598', '#ff9a9e', '#764ba2'];
+
+        // Attendance Pie
+        var attendanceDataCanvas = $('#attendanceData').get(0).getContext('2d')
+        new Chart(attendanceDataCanvas, {
+          type: 'doughnut',
+          data: {
+            labels: ['Present', 'Absent'],
+            datasets: [{
+                data: [{{percent_present}}, {{percent_absent}}],
+                backgroundColor : [colors[1], colors[2]],
+                borderWidth: 0
+            }]
+          },
+          options: {
+            maintainAspectRatio : false,
+            responsive : true,
+            cutoutPercentage: 70
+          }
+        });
+
+        // Subject Bar
+        var barChartCanvas = $('#attendanceStatistics').get(0).getContext('2d')
+        new Chart(barChartCanvas, {
+            type: 'bar',
+            data: {
+                labels: {{ data_name|safe }},
+                datasets: [
+                    {
+                        label: 'Present',
+                        data: {{ data_present }},
+                        backgroundColor: colors[1]
+                    },
+                    {
+                        label: 'Absent',
+                        data: {{ data_absent }},
+                        backgroundColor: colors[2]
+                    }
+                ]
+            },
+            options: {
+                maintainAspectRatio: false,
+                responsive: true,
+                scales: {
+                    xAxes: [{ stacked: true }],
+                    yAxes: [{ stacked: true, ticks: { beginAtZero: true } }]
+                }
+            }
+        });
+    })
+</script>
+
+<!-- Firebase SDKs -->
+<script src="https://www.gstatic.com/firebasejs/7.23.0/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/7.23.0/firebase-analytics.js"></script>
+<script src="https://www.gstatic.com/firebasejs/7.22.1/firebase-messaging.js"></script>
+
+<script>
+    var firebaseConfig = {
+        apiKey: "{{ FCM_API_KEY|default:'AIzaSyBarDWWHTfTMSrtc5Lj3Cdw5dEvjAkFwtM' }}",
+        authDomain: "sms-with-django.firebaseapp.com",
+        databaseURL: "https://sms-with-django.firebaseio.com",
+        projectId: "sms-with-django",
+        storageBucket: "sms-with-django.appspot.com",
+        messagingSenderId: "945324593139",
+        appId: "1:945324593139:web:03fa99a8854bbd38420c86"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const messaging = firebase.messaging();
+
+    function InitializeFireBaseMessaging() {
+        messaging.requestPermission()
+            .then(() => messaging.getToken())
+            .then(token => sendToServer(token))
+            .catch(err => console.log(err));
+    }
+
+    function sendToServer(token){
+        $.post("{% url 'student_fcmtoken' %}", { token: token });
+    }
+    
+    InitializeFireBaseMessaging();
+</script>
+{% endblock custom_js %}
